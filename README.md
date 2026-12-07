@@ -39,6 +39,35 @@ The pipeline processes ECMWF ensemble tropical cyclone forecasts through the fol
 | `glofas_data/river_*.zarr.zip` | `RIVER_FORECASTS` | One row per (forecast_time, param='dis24') — GloFAS riverine discharge, standalone pipeline, see below |
 | `glofas/{date}/river_extent_rp{N}_bymember_*.parquet` | `RIVER_FORECASTS` | One row per (forecast_time, param='extent_rp{2,5,10,20,50,100}_bymember'), GloFAS x JRC v2.1 per-member flood extent (sparse table, one row per pixel/member/step flooded), same table as raw discharge, see below |
 
+### Offline synthetic forecast job
+
+Use `Dockerfile.synthetic` for a manual, non-sending job. It generates a small
+synthetic BUFR4 forecast and runs the same track extraction and transformation
+as the live pipeline, including wind-radius conversion and WKT polygons. The
+image has no ECMWF downloader, Snowflake loader, or credentials. It does not
+validate live downloads, gridded wind/gust/MET processing, or Snowflake loading.
+`DATA_PIPELINE_DB=LOCAL` on the live pipeline is not an offline mode.
+
+From this repository root:
+
+```bash
+docker buildx build --platform linux/amd64 --load -f Dockerfile.synthetic -t forecast-synthetic .
+docker run --rm --network none forecast-synthetic
+```
+
+The job prints a `FORECAST_SYNTHETIC_RESULT` JSON record with the produced CSV's
+SHA-256, row count, ensemble members, lead hours, and polygon count. To retain
+the BUFR, extracted and transformed CSVs, and `summary.json`, pass
+`--output-dir` with an existing writable directory on a private volume. The
+job creates one `synthetic-forecast-*` subdirectory per execution. Without a
+volume the files are ephemeral; keep the job's console logs for run evidence.
+
+`azure/job.synthetic.bicep` defines a manual Azure job for a verified,
+digest-pinned release and a dedicated pull-only identity. It does not provision
+the registry or grant start permissions. Job start requests can override the
+template, so restrict start authority to trusted operators and verify each
+execution. Compiling the template does not deploy or verify the job.
+
 ### Storm identity and provisional lineage
 
 The extracted per-storm CSV and transformed track CSV retain three distinct
