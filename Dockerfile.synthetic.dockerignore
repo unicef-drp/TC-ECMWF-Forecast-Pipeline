@@ -1,0 +1,7 @@
+**
+!Dockerfile.synthetic
+!requirements-synthetic.txt
+!synthetic_forecast.py
+!ecmwf_tc_data_extractor.py
+!ecmwf_tc_data_transformer.py
+!ecmwf_tc_lineage.py
