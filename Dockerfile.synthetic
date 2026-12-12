@@ -1,0 +1,97 @@
+# syntax=docker/dockerfile:1.10.0@sha256:865e5dd094beca432e8c0a1d5e1c465db5f998dca4e439981029b3b81fb39ed5
+
+# Set rewrite-timestamp=true on the OCI exporter to normalize layer timestamps.
+ARG SOURCE_DATE_EPOCH=0
+FROM python:3.11-alpine3.24@sha256:769f2b47fc4722cc68ce31b9629672b2253919ce8286197c9d4fec7bf44c9ae5 AS base
+
+FROM base AS alpine-packages
+# Lock all APKs not already in the base. Install from these signed files without an index.
+RUN <<'SH'
+set -eu
+mkdir -p /apks/runtime /apks/build
+cd /apks
+repo=https://dl-cdn.alpinelinux.org/alpine/v3.24/main/x86_64
+while read -r digest file; do
+    wget -q -O "$file" "$repo/${file#*/}"
+    printf '%s  %s\n' "$digest" "$file" | sha256sum -c -
+done <<'SHA256'
+5aa726009dd00e4b0f07cc78b8ed7310c02dd628e2cc093cd8d2af577538b88b  runtime/busybox-1.37.0-r32.apk
+d07c503fd58968b3246c37a03084f053e58aaa81e7317a89983e603e93c30b8b  runtime/busybox-binsh-1.37.0-r32.apk
+fad5b46a953e6a37a1bb61a84538fa08ecb6a07816f439eb06f2735aebfcbfbf  runtime/krb5-libs-1.22.3-r0.apk
+4d83ddbbfb98473a7a203abcef0388a1ded210d9e08d9605cc3efb1f5904c817  runtime/libcrypto3-3.5.10-r0.apk
+393dcd32629f06d7d85409c272d142d0c082772d10b87ef55ee82f47de3be637  runtime/libgcc-15.2.0-r5.apk
+f854b75592662f5cf4057386deda2af70b88cf24c688ab516c45bb08039534a4  runtime/libssl3-3.5.10-r0.apk
+14c987b556f5385a5db18376e788c75f37d85321b8dc1920d926ea7daac1d6f6  runtime/libstdc++-15.2.0-r5.apk
+4e3079af6bfb7ff406283fca446100744543defdbae4baa61b1787028e4d7739  runtime/ssl_client-1.37.0-r32.apk
+3f02851d586c25d97ba8b5b845615aacc209ae7eaeb6f7843eca76d85da2249d  build/acl-libs-2.3.2-r1.apk
+15682887459d216585feb438bbfb7ec63e1f33e77c453f44637d2d9d8c35977d  build/binutils-2.45.1-r1.apk
+960e712886a5453c2c2573364ecc98c28fc7e081270396c5d9a69756caa102c8  build/cmake-4.2.3-r0.apk
+35c39e8d3667d8603fe209dbafe67681c64b1cda66bf9c836bfb4d05b19a71fd  build/g++-15.2.0-r5.apk
+d1d482472ed91240731c60dbae8176bc1e32e1dfb694856da6759f6d32716325  build/gcc-15.2.0-r5.apk
+85323ef5bce8ff234736dc2d6592ea37aebdc6348a531e27430bdfe38364d256  build/gmp-6.3.0-r4.apk
+30999fb66e296c8ea7aa102cad0d3095519b3022abb622d2951dd29367310ea9  build/isl26-0.26-r2.apk
+7681b41486e1f2b2efce11875c839533464ae8857d30fc49130f0039c6585fdb  build/jansson-2.15.0-r0.apk
+275ca3b65a540656c91f776a7e0f3ceee5240982218d16b6acba7d040f765599  build/libarchive-3.8.11-r0.apk
+c5ec550c73dd7b4e81e206fdff3cf4c46b0ae1b29fec1db5cd4e12d88416abbf  build/libatomic-15.2.0-r5.apk
+3779d8b0dfac33f82fd4ca0749318066e6beabe77cd788aa2d9f502e74a87b07  build/libexpat-2.11.0-r0.apk
+563244a562f5c48b921f7f0b4a571e373cfcba65175fe2d4f752c5f975738bcd  build/libgcc-static-15.2.0-r5.apk
+e7204aad00e31d544e0a34eac5a7eb7d3586d2b7b22afd6e5907189c4e0337cc  build/libgomp-15.2.0-r5.apk
+62ce308cdbf127dcac6eee1520a4ffec8dc98b30974653908842fe4cc7d90b43  build/libstdc++-dev-15.2.0-r5.apk
+a0074b92335b4d8b16c001a9a580caced88aa5de0552a02dc32a9ee0ed5aaa03  build/libuv-1.52.1-r0.apk
+3ad4912ab8ecf5f6236fdb751f88243006b3a8f152684e455b781e16284dd298  build/lz4-libs-1.10.0-r1.apk
+a916626a876f64c6b6fb32a6bf0fa93351d09fae0aa7684135642390da647e60  build/make-4.4.1-r4.apk
+c2247438e163f1c11646428f07576ceb3cf3167f9a9a5c6526021f778d77adb6  build/mpc1-1.3.1-r1.apk
+93620a803d416e8c05150fb14413796df14ea370322dff6bd106455deab15646  build/mpfr4-4.2.2-r0.apk
+310b51cff12e1d5ce5f135c558a82e2550427da5465bbd16c9ff9b05e63ee3d9  build/musl-dev-1.2.6-r3.apk
+7d14a70040f83f40ae5ea8829e3eb58d82f06d959478658b81b30033d390651f  build/rhash-libs-1.4.6-r0.apk
+69243fd7b0633f20fee47ccf566ecfe2802a7a9d18700f10abc54aa8060774ab  build/zstd-libs-1.6.0-r1.apk
+SHA256
+SH
+
+FROM base AS eccodes-build
+ARG SOURCE_DATE_EPOCH
+RUN --network=none --mount=type=bind,from=alpine-packages,source=/apks,target=/apks \
+    apk add --no-network --repositories-file /dev/null /apks/runtime/*.apk /apks/build/*.apk
+# The ECMWF release includes ecbuild, BUFR definitions and the samples needed by the job.
+ADD --checksum=sha256:cba10e2221d5faea9da0d674c5bcc98493badce42fbf336cd7d9bb3424a6ce29 \
+    https://confluence.ecmwf.int/download/attachments/45757960/eccodes-2.50.1-Source.tar.gz?api=v2 /tmp/eccodes.tar.gz
+RUN --network=none mkdir /tmp/eccodes \
+    && tar -xzf /tmp/eccodes.tar.gz -C /tmp/eccodes --strip-components=1 \
+    && cmake -S /tmp/eccodes -B /tmp/build \
+        -DFETCHCONTENT_FULLY_DISCONNECTED=ON \
+        -DCMAKE_BUILD_TYPE=Release -DCMAKE_INSTALL_PREFIX=/opt/eccodes -DCMAKE_INSTALL_LIBDIR=lib \
+        -DENABLE_TESTS=OFF -DENABLE_BUILD_TOOLS=OFF -DENABLE_EXAMPLES=OFF -DENABLE_FORTRAN=OFF \
+        -DENABLE_NETCDF=OFF -DENABLE_JPG=OFF -DENABLE_AEC=OFF \
+    && cmake --build /tmp/build --parallel "$(nproc)" \
+    && cmake --install /tmp/build --strip \
+    && mkdir -p /runtime/lib /runtime/share \
+    && cp -a /opt/eccodes/lib/libeccodes.so* /runtime/lib/ \
+    && cp -a /opt/eccodes/share/eccodes /runtime/share/ \
+    && cp /tmp/eccodes/LICENSE /tmp/eccodes/NOTICE /runtime/
+
+FROM base
+ARG SOURCE_DATE_EPOCH
+ENV ECCODES_DIR=/opt/eccodes
+RUN --network=none --mount=type=bind,from=alpine-packages,source=/apks/runtime,target=/apks \
+    apk add --no-network --repositories-file /dev/null /apks/*.apk
+COPY --from=eccodes-build /runtime/ /opt/eccodes/
+
+ENV PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1
+WORKDIR /app
+
+# The bindings' upstream sdist uses the external native library; its universal wheel requires the glibc-only eccodeslib.
+RUN --mount=type=bind,source=requirements-synthetic.txt,target=/tmp/requirements-synthetic.txt \
+    printf '%s\n' 'setuptools==83.0.0 --hash=sha256:29b23c360f22f414dc7336bb39178cc7bcbf6021ed2733cde173f09dba19abb3' \
+    | python -m pip --isolated --disable-pip-version-check install \
+        --index-url https://pypi.org/simple --no-cache-dir --no-compile --only-binary=:all: \
+        --require-hashes --target /tmp/build-tools -r /dev/stdin \
+    && PYTHONPATH=/tmp/build-tools python -m pip --isolated --disable-pip-version-check install \
+        --index-url https://pypi.org/simple --no-cache-dir --no-compile --use-pep517 --no-build-isolation \
+        --only-binary=:all: --no-binary=eccodes --require-hashes -r /tmp/requirements-synthetic.txt \
+    && python -m pip check \
+    && python -m pip uninstall -y pip setuptools wheel packaging \
+    && rm -rf /tmp/build-tools /usr/local/lib/python3.11/ensurepip
+
+COPY --chmod=0644 synthetic_forecast.py ecmwf_tc_data_extractor.py ecmwf_tc_data_transformer.py ecmwf_tc_lineage.py ./
+USER 65532:65532
+ENTRYPOINT ["python", "synthetic_forecast.py"]
