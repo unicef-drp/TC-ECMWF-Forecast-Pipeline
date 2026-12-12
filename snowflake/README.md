@@ -426,7 +426,7 @@ one task, at the cost of not benefiting from the split.
 
 **Optional prerequisite:** `setup_glofas_thresholds.py` can be run once
 (manually, not part of any recurring job) to pre-populate
-`@{stage}/glofas/thresholds_cache/rl_*.nc`. The sparse cell filter depends on
+`@{stage}/glofas/thresholds_cache/v5/rl_*.nc`. The sparse cell filter depends on
 these files; any missing one is fetched from ECMWF on first use and cached to the
 stage. With `GLOFAS_THRESHOLD_SOURCE=local`, a pre-populated local directory is
 required instead.

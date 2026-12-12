@@ -51,6 +51,7 @@ import zarr.storage
 
 from glofas_downloader import (
     EXTENT_RP_LEVELS,
+    THRESHOLD_LOCAL_SUBDIR,
     _fetch_threshold_file,
     _nearest_grid_value,
     upload_to_snowflake_stage,
@@ -689,7 +690,7 @@ def _upload_extent_file(local_path: Path, rp: str, date_str: str, snowflake_conn
 
 class ExtentResults(list):
     """Per-tier result dicts for the tiers produced, plus `failed_tiers`: the RP tiers whose
-    compact write or upload failed (skipped, nothing registered, retried next run)."""
+    threshold load, compact write or upload failed (skipped, nothing registered, retried next run)."""
 
     def __init__(self, *args):
         super().__init__(*args)
@@ -736,11 +737,12 @@ def run_glofas_extent_masking(
     and loads these alongside raw discharge rows via load_riverine_metadata_to_snowflake()
     (one shared RIVER_FORECASTS table). bymask_stage_path is None for a local-only file
     (no pointer should be registered). A tier whose compact write, member-limit check
-    or upload fails is left out of the list and named in the returned ExtentResults.failed_tiers.
+    or upload fails, or whose threshold file cannot be loaded, is left out of the list and named
+    in the returned ExtentResults.failed_tiers.
     """
     date_str = forecast_date.strftime("%Y%m%d")
     output_path = Path(output_dir)
-    cache_dir = output_path / "thresholds_cache"
+    cache_dir = output_path / THRESHOLD_LOCAL_SUBDIR
 
     store = zarr.storage.ZipStore(str(zarr_path), mode="r")
     try:
@@ -811,7 +813,8 @@ def run_glofas_extent_masking(
             # compute_tier_member_exceedance() already logged why (its own
             # per-tier try/except): this tier's threshold fetch/load failed
             # and was skipped there.
-            logger.info(f"  RP{rp}: member exceedance unavailable for this tier, skipping")
+            logger.error(f"  RP{rp}: member exceedance unavailable (threshold fetch or load failed), tier skipped")
+            results.failed_tiers.append(rp)
             continue
 
         exceed = exceed_by_tier[rp]  # (n_members, n_steps, n_cells)

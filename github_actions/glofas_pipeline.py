@@ -226,7 +226,7 @@ def main():
             failed_extent_tiers = getattr(extent_results, 'failed_tiers', [])
             if failed_extent_tiers:
                 metadata_load_errors.append(
-                    f"Compact extent file failed for RP tier(s) {', '.join(failed_extent_tiers)} on "
+                    f"Extent threshold, compact file or upload failed for RP tier(s) {', '.join(failed_extent_tiers)} on "
                     f"{result['forecast_date']}; tier(s) skipped, no pointer registered, retried next run"
                 )
             if extent_results and upload_to_stage and write_conn:

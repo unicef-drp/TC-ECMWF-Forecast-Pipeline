@@ -102,7 +102,7 @@ Trigger `.github/workflows/glofas.yml` from the GitHub Actions UI with optional 
 |----------|---------|-------------|
 | `GLOFAS_DATA_DIR` | `glofas_data` | Local directory for GloFAS forecast Zarr files |
 | `GLOFAS_THRESHOLD_SOURCE` | `DATA_PIPELINE_DB` (lowercase) | Where the RP threshold files are read from: `snowflake`, `blob` or `local` |
-| `GLOFAS_THRESHOLD_LOCAL_DIR` | `glofas_data/thresholds_cache` | Local dir for threshold files, used only when `GLOFAS_THRESHOLD_SOURCE=local` |
+| `GLOFAS_THRESHOLD_LOCAL_DIR` | `glofas_data/thresholds_cache/v5` | Local dir for threshold files, used only when `GLOFAS_THRESHOLD_SOURCE=local` |
 | `GLOFAS_EXTENT_ENABLED` | `true` | Whether the GloFAS x JRC extent-masking step runs after raw discharge |
 | `GLOFAS_JRC_SOURCE` | `DATA_PIPELINE_DB` (lowercase) | Where the cached JRC RP10/20/50/100 + permanent-water GeoTIFFs are read from: `snowflake`, `blob` or `local` |
 | `GLOFAS_JRC_LOCAL_DIR` | `glofas_data/jrc_extent_cache` | Local dir for JRC cache files, used only when `GLOFAS_JRC_SOURCE=local` |
