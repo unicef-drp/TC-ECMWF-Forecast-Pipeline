@@ -70,10 +70,10 @@ class BaseGlofasConfig:
         # legitimate mixed-mode config) by setting GLOFAS_THRESHOLD_SOURCE/GLOFAS_JRC_SOURCE
         # explicitly. Local default lives under glofas_data_dir (not a separate top-level
         # dir) so local storage has one root, mirroring the Snowflake stage's own single
-        # glofas/ root (thresholds_cache/, jrc_extent_cache/, and {date}/ all under it).
+        # glofas/ root (thresholds_cache/v5/, jrc_extent_cache/, and {date}/ all under it).
         self.glofas_threshold_source = os.getenv('GLOFAS_THRESHOLD_SOURCE', self.data_pipeline_db).lower()
         self.glofas_threshold_local_dir = os.getenv('GLOFAS_THRESHOLD_LOCAL_DIR',
-                                                     f'{self.glofas_data_dir}/thresholds_cache')
+                                                     f'{self.glofas_data_dir}/thresholds_cache/v5')
 
         # JRC extent-masking cache: same "follows DATA_PIPELINE_DB by default, overridable
         # independently" reasoning as the RP thresholds above. Populated by
@@ -364,8 +364,8 @@ def run_glofas_extent_pipeline(config: BaseGlofasConfig, snowflake_conn=None,
     the sparse cell set that step just built (discharge_result['zip_path']).
 
     Returns the per-tier dicts for tiers produced, as an ExtentResults list that
-    carries `.failed_tiers`. A tier whose compact write, member-limit check
-    (member ids 1..64) or upload fails is skipped and listed in `.failed_tiers`
+    carries `.failed_tiers`. A tier whose threshold load, compact write, member-limit
+    check (member ids 1..64) or upload fails is skipped and listed in `.failed_tiers`
     (ERROR logged, no pointer registered, retried on the next run). The
     already-computed reuse path returns a plain list of {rp, is_standin,
     bymask_stage_path} without `.failed_tiers`. `bymask_stage_path` is None for a

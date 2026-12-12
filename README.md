@@ -387,7 +387,7 @@ its own independent job rather than a step inside the main pipeline.
   (process retry later the same day).
   This avoids paying for compute sitting idle through CDS's ~12-40+ min queue wait,
   A deployment with one trigger, or no `GLOFAS_MODE` set, gets submit-and-block behavior.
-- **Core module:** `glofas_downloader.py`, which downloads the GloFAS v4.0
+- **Core module:** `glofas_downloader.py`, which downloads the GloFAS v5.0
   51-member ensemble discharge forecast via `cdsapi` (a different API from
   `ecmwf-opendata`), builds a sparse Zarr ZipStore filtered to cells that cross the
   RP2yr threshold, uploads to `@{stage}/glofas/{date}/river_{date}.zarr.zip`

@@ -102,7 +102,7 @@ GLOFAS_MODE=process
 # DATA_PIPELINE_DB above; set explicitly to use a different source for this static
 # reference file than for the per-cycle output.
 GLOFAS_THRESHOLD_SOURCE=snowflake
-GLOFAS_THRESHOLD_LOCAL_DIR=glofas_thresholds
+GLOFAS_THRESHOLD_LOCAL_DIR=glofas_data/thresholds_cache/v5
 
 # CDS/EWDS API credentials for cems-glofas-forecast (separate from ecmwf-opendata)
 CDSAPI_URL=https://ewds.climate.copernicus.eu/api

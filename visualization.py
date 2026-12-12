@@ -1169,7 +1169,7 @@ def _lookup_threshold_at_cells(threshold_path, rp, cell_lat, cell_lon):
     return thr_arr[row, col]
 
 
-def find_glofas_hotspot(zarr_path, threshold_local_dir='glofas_data/thresholds_cache', rp='2.0',
+def find_glofas_hotspot(zarr_path, threshold_local_dir='glofas_data/thresholds_cache/v5', rp='2.0',
                         step_h=72, pad_deg=12.0):
     """
     Find a real bounding box around the strongest RP-exceedance cluster, for use
@@ -1255,7 +1255,7 @@ def _glofas_thresholds_at_point(cell_lat, cell_lon, threshold_local_dir, rps):
 
 
 def visualize_glofas_gauge_hydrograph(zarr_path, cell_lat=None, cell_lon=None,
-                                      threshold_local_dir='glofas_data/thresholds_cache',
+                                      threshold_local_dir='glofas_data/thresholds_cache/v5',
                                       rps=('2.0', '5.0', '20.0'),
                                       output_dir=DEFAULT_OUTPUT_DIR,
                                       show_plot=True, save_plot=False):
@@ -1364,7 +1364,7 @@ def visualize_glofas_gauge_hydrograph(zarr_path, cell_lat=None, cell_lon=None,
 
 
 def show_glofas_gauge_hydrograph(zarr_path, cell_lat=None, cell_lon=None,
-                                 threshold_local_dir='glofas_data/thresholds_cache', rps=('2.0', '5.0', '20.0')):
+                                 threshold_local_dir='glofas_data/thresholds_cache/v5', rps=('2.0', '5.0', '20.0')):
     """Quick function to show a single-gauge ensemble hydrograph with threshold lines."""
     return visualize_glofas_gauge_hydrograph(zarr_path, cell_lat=cell_lat, cell_lon=cell_lon,
                                              threshold_local_dir=threshold_local_dir, rps=rps,
@@ -1507,7 +1507,7 @@ def visualize_glofas_period_panels(zarr_path, lead_hours=None,
     return str(filepath) if filepath else None
 
 
-def visualize_glofas_exceedance(zarr_path, threshold_local_dir='glofas_data/thresholds_cache',
+def visualize_glofas_exceedance(zarr_path, threshold_local_dir='glofas_data/thresholds_cache/v5',
                                 rp='2.0', step_h=72, bounds=None,
                                 output_dir=DEFAULT_OUTPUT_DIR,
                                 show_plot=True, save_plot=False):
@@ -1600,7 +1600,7 @@ def show_glofas_period_panels(zarr_path, lead_hours=None):
                                           show_plot=True, save_plot=False)
 
 
-def show_glofas_exceedance(zarr_path, threshold_local_dir='glofas_data/thresholds_cache', rp='2.0', step_h=72, bounds=None):
+def show_glofas_exceedance(zarr_path, threshold_local_dir='glofas_data/thresholds_cache/v5', rp='2.0', step_h=72, bounds=None):
     """Quick function to show RP exceedance probability map."""
     return visualize_glofas_exceedance(zarr_path, threshold_local_dir=threshold_local_dir,
                                        rp=rp, step_h=step_h, bounds=bounds,
@@ -1608,7 +1608,7 @@ def show_glofas_exceedance(zarr_path, threshold_local_dir='glofas_data/threshold
 
 
 def visualize_glofas_extent_mask(zarr_path, jrc_local_dir='glofas_data/jrc_extent_cache', rp='100.0',
-                                 step_h=168, threshold_local_dir='glofas_data/thresholds_cache',
+                                 step_h=168, threshold_local_dir='glofas_data/thresholds_cache/v5',
                                  bounds=None, compare_naive=True,
                                  output_dir=DEFAULT_OUTPUT_DIR, show_plot=True, save_plot=False):
     """
@@ -1757,7 +1757,7 @@ def visualize_glofas_extent_mask(zarr_path, jrc_local_dir='glofas_data/jrc_exten
 
 
 def show_glofas_extent_mask(zarr_path, jrc_local_dir='glofas_data/jrc_extent_cache', rp='100.0', step_h=168,
-                            threshold_local_dir='glofas_data/thresholds_cache', bounds=None, compare_naive=True):
+                            threshold_local_dir='glofas_data/thresholds_cache/v5', bounds=None, compare_naive=True):
     """Quick function to show the GloFAS x JRC extent-masked result."""
     return visualize_glofas_extent_mask(zarr_path, jrc_local_dir=jrc_local_dir, rp=rp, step_h=step_h,
                                         threshold_local_dir=threshold_local_dir, bounds=bounds,
@@ -1786,7 +1786,7 @@ def expand_bymask_member_rows(bymask_path, leadtime_hours):
 
 
 def visualize_glofas_member_extent(zarr_path, jrc_local_dir='glofas_data/jrc_extent_cache', rp='100.0',
-                                    step_h=168, members=(1, 2), threshold_local_dir='glofas_data/thresholds_cache',
+                                    step_h=168, members=(1, 2), threshold_local_dir='glofas_data/thresholds_cache/v5',
                                     bounds=None, output_dir=DEFAULT_OUTPUT_DIR, show_plot=True, save_plot=False):
     """
     GloFAS x JRC PER-MEMBER flood-extent demo
@@ -1897,7 +1897,7 @@ def visualize_glofas_member_extent(zarr_path, jrc_local_dir='glofas_data/jrc_ext
 
 
 def show_glofas_member_extent(zarr_path, jrc_local_dir='glofas_data/jrc_extent_cache', rp='100.0', step_h=168,
-                               members=(1, 2), threshold_local_dir='glofas_data/thresholds_cache', bounds=None):
+                               members=(1, 2), threshold_local_dir='glofas_data/thresholds_cache/v5', bounds=None):
     """Quick function to show per-member GloFAS x JRC flood extent, side by side."""
     return visualize_glofas_member_extent(zarr_path, jrc_local_dir=jrc_local_dir, rp=rp, step_h=step_h,
                                           members=members, threshold_local_dir=threshold_local_dir,

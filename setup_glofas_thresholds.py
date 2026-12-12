@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-One-time setup: cache the official GloFAS v4.0 RP threshold files.
+One-time setup: cache the official GloFAS v5.0 RP threshold files.
 
 NOT part of the recurring pipeline, run this manually once (or again only if
 ECMWF releases a new GloFAS version). Downloads ECMWF's official, pre-computed
@@ -13,7 +13,7 @@ Levels cached: 2, 5, 10, 20, 50, 100, 200, 500yr
 
 Usage:
     python3 setup_glofas_thresholds.py                                            # upload to Snowflake stage
-    python3 setup_glofas_thresholds.py --local-only glofas_data/thresholds_cache  # keep local only, for offline dev
+    python3 setup_glofas_thresholds.py --local-only glofas_data/thresholds_cache/v5  # keep local only, for offline dev
                                                                                   # (this is glofas_downloader.py's
                                                                                   # own local default, one root
                                                                                   # dir, no separate top-level cache)
@@ -39,36 +39,43 @@ logger = logging.getLogger(__name__)
 BASE_URL = "https://confluence.ecmwf.int/download/attachments/242067380"
 RP_LEVELS = ["2.0", "5.0", "10.0", "20.0", "50.0", "100.0", "200.0", "500.0"]
 # Same relative path as the local runtime cache (glofas_downloader.py's
-# glofas_data/thresholds_cache/) so the stage's canonical location and the local
+# glofas_data/thresholds_cache/v5/) so the stage's canonical location and the local
 # GET-cache mirror each other exactly, one convention, not two. Must be kept in
 # sync with THRESHOLD_STAGE_PREFIX in glofas_downloader.py, since there is no
 # shared import between the two entry points, so this is a manually-maintained
 # constant.
-STAGE_PREFIX = "glofas/thresholds_cache"
+STAGE_PREFIX = "glofas/thresholds_cache/v5"
 
 
 def download_threshold_file(rp: str, dest_dir: Path) -> Path:
-    """Download one official threshold file if not already present locally."""
-    fname = f"flood_threshold_glofas_v4_rl_{rp}.nc"
+    """Download one official threshold file, always fetching a fresh copy and checking
+    that it opens and holds the rl_{rp} variable before keeping it."""
+    import xarray as xr
+    fname = f"flood_threshold_glofas_v5_rl_{rp}.nc"
     dest_path = dest_dir / f"rl_{rp}.nc"
-    if dest_path.exists():
-        logger.info(f"  RP{rp}: already downloaded locally, skipping fetch")
-        return dest_path
+    part_path = dest_dir / f"rl_{rp}.nc.part"
 
     url = f"{BASE_URL}/{fname}"
     logger.info(f"  RP{rp}: downloading from {url} ...")
-    with requests.get(url, stream=True, timeout=300) as r:
-        r.raise_for_status()
-        with open(dest_path, "wb") as f:
-            for chunk in r.iter_content(chunk_size=1024 * 1024):
-                f.write(chunk)
+    try:
+        with requests.get(url, stream=True, timeout=300) as r:
+            r.raise_for_status()
+            with open(part_path, "wb") as f:
+                for chunk in r.iter_content(chunk_size=1024 * 1024):
+                    f.write(chunk)
+        with xr.open_dataset(part_path) as ds:
+            if f"rl_{rp}" not in ds.variables:
+                raise ValueError(f"{url} has no variable rl_{rp} (found {list(ds.variables)})")
+        part_path.replace(dest_path)
+    finally:
+        part_path.unlink(missing_ok=True)
     size_mb = dest_path.stat().st_size / 1024 / 1024
     logger.info(f"  RP{rp}: saved {dest_path.name} ({size_mb:.0f} MB)")
     return dest_path
 
 
 def upload_to_stage(local_path: Path, stage_name: str, conn) -> bool:
-    """PUT one threshold file to the fixed glofas/thresholds_cache/ stage path."""
+    """PUT one threshold file to the fixed glofas/thresholds_cache/v5/ stage path."""
     stage_path = f"{STAGE_PREFIX}/{local_path.name}"
     put_sql = (
         f"PUT 'file://{local_path.resolve().as_posix()}' "

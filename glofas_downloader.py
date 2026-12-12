@@ -2,7 +2,7 @@
 """
 GloFAS Riverine Discharge Downloader
 
-Downloads the GloFAS v4.0 operational ensemble discharge forecast (51 members)
+Downloads the GloFAS v5.0 operational ensemble discharge forecast (51 members)
 from the Copernicus Emergency Management Service Early Warning Data Store (EWDS),
 converts to Zarr ZipStore, and uploads to the configured remote store (Blob or Snowflake stage).
 
@@ -83,10 +83,13 @@ FILTER_RP = "2.0"
 EXTENT_RP_LEVELS = ["2.0", "5.0", "10.0", "20.0", "50.0", "100.0"]
 
 # Everything GloFAS-related on the stage lives under glofas/. Forecast Zarrs at
-# glofas/{date}/, thresholds at glofas/thresholds_cache/. Must be kept in sync
+# glofas/{date}/, thresholds at glofas/thresholds_cache/v5/. Must be kept in sync
 # with STAGE_PREFIX in setup_glofas_thresholds.py, since there is no shared
 # import between the two entry points.
-THRESHOLD_STAGE_PREFIX = "glofas/thresholds_cache"
+THRESHOLD_STAGE_PREFIX = "glofas/thresholds_cache/v5"
+# The default local cache uses the same relative path, so threshold files from another
+# GloFAS version are not picked up from it.
+THRESHOLD_LOCAL_SUBDIR = "thresholds_cache/v5"
 
 
 # ---------------------------------------------------------------------------
@@ -103,7 +106,7 @@ THRESHOLD_STAGE_PREFIX = "glofas/thresholds_cache"
 # Data description / methodology:
 #   https://confluence.ecmwf.int/spaces/CEMS/pages/242067380/Auxiliary+Data
 #   ("GloFAS Flood Thresholds" section); describes the Gumbel-distribution/
-#   L-moments fit against 1979-2022 true annual maxima discharge (44 years)
+#   L-moments fit against 1980-2025 annual maxima discharge from the GloFAS v5 reanalysis
 #   that produces these threshold grids.
 # ---------------------------------------------------------------------------
 
@@ -120,23 +123,39 @@ THRESHOLD_BASE_URL = "https://confluence.ecmwf.int/download/attachments/24206738
 # 500km^2 cutoff is JRC's own minimum-catchment scope for its LISFLOOD-FP
 # flood-extent simulation, a matching-availability gap, not a forecast one.
 # https://confluence.ecmwf.int/spaces/CEMS/pages/340774762/CEMS-Flood+flood+inundation+maps
+# The upstream-area grid is identical in GloFAS v4 and v5, so the file keeps its v4_0 name.
 UPAREA_URL = f"{THRESHOLD_BASE_URL}/uparea_glofas_v4_0.nc"
 UPAREA_STAGE_PATH = f"{THRESHOLD_STAGE_PREFIX}/uparea_glofas_v4_0.nc"
+
+
+def _download_validated(url: str, dest_path: Path, required_var: str, timeout: int) -> None:
+    """Stream a NetCDF auxiliary file to a temporary path, check that it opens and holds
+    `required_var`, then move it to dest_path. A truncated file or an HTML error page
+    raises here and never reaches the local cache or the remote cache."""
+    import requests
+    part_path = dest_path.with_name(dest_path.name + ".part")
+    try:
+        with requests.get(url, stream=True, timeout=timeout) as r:
+            r.raise_for_status()
+            with open(part_path, "wb") as f:
+                for chunk in r.iter_content(chunk_size=1024 * 1024):
+                    f.write(chunk)
+        with xr.open_dataset(part_path) as ds:
+            if required_var not in ds.variables:
+                raise ValueError(f"{url} has no variable {required_var!r} (found {list(ds.variables)})")
+        part_path.replace(dest_path)
+    finally:
+        part_path.unlink(missing_ok=True)
 
 
 def _download_threshold_from_ecmwf(rp: str, dest_path: Path) -> None:
     """Direct HTTP download of one official RP threshold file. No CDS/Snowflake
     auth needed (plain confluence attachment). Self-healing fallback of last
     resort when neither a local cache, the Snowflake stage, nor Blob has the file yet."""
-    import requests
-    fname = f"flood_threshold_glofas_v4_rl_{rp}.nc"
+    fname = f"flood_threshold_glofas_v5_rl_{rp}.nc"
     url = f"{THRESHOLD_BASE_URL}/{fname}"
     logger.info(f"  RP{rp} threshold not cached anywhere, downloading directly from {url} ...")
-    with requests.get(url, stream=True, timeout=300) as r:
-        r.raise_for_status()
-        with open(dest_path, "wb") as f:
-            for chunk in r.iter_content(chunk_size=1024 * 1024):
-                f.write(chunk)
+    _download_validated(url, dest_path, f"rl_{rp}", timeout=300)
 
 
 def _fetch_threshold_file(threshold_source: str, threshold_local_dir: Union[str, Path],
@@ -194,7 +213,7 @@ def _fetch_threshold_file(threshold_source: str, threshold_local_dir: Union[str,
         if not snowflake_conn or not snowflake_stage_name:
             raise ValueError("snowflake_conn and snowflake_stage_name required for "
                               "GLOFAS_THRESHOLD_SOURCE=snowflake")
-        cache_dir = Path(cache_dir) if cache_dir else Path(DEFAULT_GLOFAS_DIR) / "thresholds_cache"
+        cache_dir = Path(cache_dir) if cache_dir else Path(DEFAULT_GLOFAS_DIR) / THRESHOLD_LOCAL_SUBDIR
         cache_dir.mkdir(parents=True, exist_ok=True)
         local_path = cache_dir / fname
         if local_path.exists():
@@ -214,7 +233,7 @@ def _fetch_threshold_file(threshold_source: str, threshold_local_dir: Union[str,
         if not blob_account_url or not blob_sas_token or not blob_container:
             raise ValueError("blob_account_url, blob_sas_token, and blob_container required for "
                               "GLOFAS_THRESHOLD_SOURCE=blob")
-        cache_dir = Path(cache_dir) if cache_dir else Path(DEFAULT_GLOFAS_DIR) / "thresholds_cache"
+        cache_dir = Path(cache_dir) if cache_dir else Path(DEFAULT_GLOFAS_DIR) / THRESHOLD_LOCAL_SUBDIR
         cache_dir.mkdir(parents=True, exist_ok=True)
         local_path = cache_dir / fname
         if local_path.exists():
@@ -266,7 +285,7 @@ def _fetch_uparea_file(threshold_source: str, threshold_local_dir: Union[str, Pa
         if not snowflake_conn or not snowflake_stage_name:
             raise ValueError("snowflake_conn and snowflake_stage_name required for "
                               "GLOFAS_THRESHOLD_SOURCE=snowflake")
-        cache_dir = Path(cache_dir) if cache_dir else Path(DEFAULT_GLOFAS_DIR) / "thresholds_cache"
+        cache_dir = Path(cache_dir) if cache_dir else Path(DEFAULT_GLOFAS_DIR) / THRESHOLD_LOCAL_SUBDIR
         cache_dir.mkdir(parents=True, exist_ok=True)
         local_path = cache_dir / fname
         if local_path.exists():
@@ -281,7 +300,7 @@ def _fetch_uparea_file(threshold_source: str, threshold_local_dir: Union[str, Pa
         if not blob_account_url or not blob_sas_token or not blob_container:
             raise ValueError("blob_account_url, blob_sas_token, and blob_container required for "
                               "GLOFAS_THRESHOLD_SOURCE=blob")
-        cache_dir = Path(cache_dir) if cache_dir else Path(DEFAULT_GLOFAS_DIR) / "thresholds_cache"
+        cache_dir = Path(cache_dir) if cache_dir else Path(DEFAULT_GLOFAS_DIR) / THRESHOLD_LOCAL_SUBDIR
         cache_dir.mkdir(parents=True, exist_ok=True)
         local_path = cache_dir / fname
         if local_path.exists():
@@ -296,13 +315,8 @@ def _fetch_uparea_file(threshold_source: str, threshold_local_dir: Union[str, Pa
 
 
 def _download_uparea_from_ecmwf(dest_path: Path) -> None:
-    import requests
     logger.info(f"  uparea not cached anywhere, downloading directly from {UPAREA_URL} ...")
-    with requests.get(UPAREA_URL, stream=True, timeout=600) as r:
-        r.raise_for_status()
-        with open(dest_path, "wb") as f:
-            for chunk in r.iter_content(chunk_size=1024 * 1024):
-                f.write(chunk)
+    _download_validated(UPAREA_URL, dest_path, "uparea", timeout=600)
 
 
 def _try_stage_get(stage_name: str, fname: str, dest_dir: Path, conn) -> bool:
@@ -481,10 +495,11 @@ def _glofas_request_dict(forecast_date: datetime, product_type: str) -> Dict:
     """The exact request body _retrieve_glofas() already sends, factored out so
     submit_glofas_requests() can build the identical request without waiting."""
     return {
-        "system_version": "operational",
-        "hydrological_model": "lisflood",
+        "system_version": "version_5_0",
+        "forcing": "ecmwf_ifs",
         "product_type": product_type,
-        "variable": "river_discharge_in_the_last_24_hours",
+        "timespan": "time_mean",
+        "variable": "average_river_discharge_in_the_last_24_hours",
         "year": forecast_date.strftime("%Y"),
         "month": forecast_date.strftime("%m"),
         "day": forecast_date.strftime("%d"),
@@ -667,7 +682,7 @@ def build_zarr_zipstore(paths: Dict[str, Path], actual_date: datetime, output_di
         ctrl = xr.open_dataset(paths["ctrl"])
         lats = ens.latitude.values
         lons = ens.longitude.values
-        pf_numbers = sorted(int(n) for n in ens.number.values)
+        pf_numbers = [int(n) for n in ens.number.values]
 
         if not np.allclose(ctrl.latitude.values, lats, atol=1e-4) or \
            not np.allclose(ctrl.longitude.values, lons, atol=1e-4):
@@ -680,16 +695,24 @@ def build_zarr_zipstore(paths: Dict[str, Path], actual_date: datetime, output_di
         n_cells_total = n_lat * n_lon
 
         # Process in latitude bands instead of materializing the whole (51, 7, 2400,
-        # 7200) dense array at once. The raw NetCDF stores dis24 as float64, and even
-        # after casting to float32 early, the full dense global array alone is ~23GB
+        # 7200) dense array at once. The raw NetCDF variable is avg_dis, and even
+        # when held as float32, the full dense global array alone is ~23GB
         # but only ~2-3% of cells ever survive the RP2 filter (see n_cells_kept/
         # n_cells_total below), so holding the full dense grid in memory at all is
         # wasteful by ~40x.
 
         rp2 = _load_rp2_grid(lats, lons, threshold_path)
         LAT_CHUNK = 200
-        ens_da = ens["dis24"].squeeze("forecast_reference_time")
-        ctrl_da = ctrl["dis24"].squeeze("forecast_reference_time")
+        if pf_numbers != list(range(1, 51)):
+            raise ValueError(f"Expected perturbed members numbered 1..50, got {pf_numbers}")
+        for name, ds in (("ensemble", ens), ("control", ctrl)):
+            lead_h = [int(v / np.timedelta64(1, "h")) for v in ds["forecast_period"].values]
+            if lead_h != [int(h) for h in LEADTIME_HOURS]:
+                raise ValueError(f"{name} lead times {lead_h} do not match {LEADTIME_HOURS}")
+        ens_da = ens["avg_dis"].squeeze("forecast_reference_time").transpose(
+            "number", "forecast_period", "latitude", "longitude")
+        ctrl_da = ctrl["avg_dis"].squeeze("forecast_reference_time").transpose(
+            "forecast_period", "latitude", "longitude")
 
         sparse_parts, cell_lat_parts, cell_lon_parts = [], [], []
         running_max = -np.inf
@@ -771,7 +794,7 @@ def build_zarr_zipstore(paths: Dict[str, Path], actual_date: datetime, output_di
                 "n_cells_total": int(n_cells_total),
                 "filter_threshold": f"RP{FILTER_RP}yr",
                 "description": (
-                    "GloFAS v4.0 operational ensemble river discharge (dis24, m3/s), "
+                    "GloFAS v5.0 operational ensemble river discharge (dis24, m3/s), "
                     "issued from the 00Z IFS ENS cycle, published once per calendar day. "
                     "Zarr index i -> ECMWF member member_numbers[i] (1-50=ENS pf, 51=control). "
                     "Matches TC_TRACKS.ENSEMBLE_MEMBER and wind/met pipeline member numbering. "
@@ -917,7 +940,7 @@ def download_glofas_forecast(
         cleanup_raw: bool = True,
         verbose: bool = True,
         threshold_source: str = "snowflake",
-        threshold_local_dir: Union[str, Path] = f"{DEFAULT_GLOFAS_DIR}/thresholds_cache",
+        threshold_local_dir: Union[str, Path] = f"{DEFAULT_GLOFAS_DIR}/{THRESHOLD_LOCAL_SUBDIR}",
         pre_submitted: Optional[Dict] = None,
 ) -> Dict:
     """
@@ -966,7 +989,7 @@ def download_glofas_forecast(
 
     if verbose:
         logger.info('=' * 70)
-        logger.info(f'GloFAS v4.0, riverine discharge  {forecast_date.strftime("%Y-%m-%d")}')
+        logger.info(f'GloFAS v5.0, riverine discharge  {forecast_date.strftime("%Y-%m-%d")}')
         logger.info(f'  Steps: {len(LEADTIME_HOURS)} (24-168h daily)  |  Members: 51 (50 pf + 1 control)')
         logger.info(f'  Spatial: {LAT_MIN} deg - {LAT_MAX} deg  |  Cadence: once/calendar day')
         logger.info('=' * 70)
@@ -1098,7 +1121,7 @@ def download_glofas_forecast(
         threshold_path = _fetch_threshold_file(
             threshold_source, threshold_local_dir,
             snowflake_conn=snowflake_conn, snowflake_stage_name=snowflake_stage_name,
-            cache_dir=output_path / 'thresholds_cache',
+            cache_dir=output_path / THRESHOLD_LOCAL_SUBDIR,
             blob_account_url=blob_account_url, blob_sas_token=blob_sas_token, blob_container=blob_container,
         )
     except Exception as e:
@@ -1114,7 +1137,7 @@ def download_glofas_forecast(
         uparea_path = _fetch_uparea_file(
             threshold_source, threshold_local_dir,
             snowflake_conn=snowflake_conn, snowflake_stage_name=snowflake_stage_name,
-            cache_dir=output_path / 'thresholds_cache',
+            cache_dir=output_path / THRESHOLD_LOCAL_SUBDIR,
             blob_account_url=blob_account_url, blob_sas_token=blob_sas_token, blob_container=blob_container,
         )
     except Exception as e:
